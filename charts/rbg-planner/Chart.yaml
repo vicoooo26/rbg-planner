@@ -2,5 +2,5 @@ apiVersion: v2
 name: rbg-planner
 description: RBG AutoScaler Operator - SLA-driven autoscaling for PD-disaggregated inference
 type: application
-version: 0.1.0-alpha.1
-appVersion: "v0.1.0-alpha.1"
+version: 0.1.0
+appVersion: "v0.1.0"
