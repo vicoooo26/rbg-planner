@@ -114,16 +114,16 @@ Or install from the local chart directory:
 helm install rbg-planner ./charts/rbg-planner -n rbg-system --create-namespace
 ```
 
-All images default to the chart's `appVersion` (for example, `v0.1.0`). Override the registry or tag as needed:
+All images default to the chart's `appVersion` (for example, `0.1.0`). Override the registry or tag as needed:
 
 ```bash
 helm install rbg-planner ./charts/rbg-planner -n rbg-system --create-namespace \
   --set image.repository=<your-registry>/rbg-planner-operator \
-  --set image.tag=v0.1.0 \
+  --set image.tag=0.1.0 \
   --set planner.repository=<your-registry>/rbg-planner \
-  --set planner.tag=v0.1.0 \
+  --set planner.tag=0.1.0 \
   --set profiler.repository=<your-registry>/rbg-profiler \
-  --set profiler.tag=v0.1.0 \
+  --set profiler.tag=0.1.0 \
   --set prometheus.endpoint=http://prometheus.monitoring.svc:9090
 ```
 

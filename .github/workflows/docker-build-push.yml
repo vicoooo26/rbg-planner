@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Image tag to build and push (e.g. v0.1.0, or latest)'
+        description: 'Image tag to build and push (e.g. 0.1.0, or latest). A leading v is removed.'
         required: true
 
 env:
@@ -63,13 +63,14 @@ jobs:
           IMAGE: ${{ env.REGISTRY }}/${{ matrix.image }}
         run: |
           set -euo pipefail
+          # Published tags never carry a leading v, whichever trigger supplied them.
           if [ "$EVENT_NAME" = "release" ]; then
-            TAGS=("$RELEASE_TAG")
+            TAGS=("${RELEASE_TAG#v}")
             if [ "$RELEASE_PRERELEASE" != "true" ]; then
               TAGS+=("latest")
             fi
           else
-            TAGS=("$INPUT_TAG")
+            TAGS=("${INPUT_TAG#v}")
           fi
 
           refs=()

@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag to publish the chart for (e.g. v0.1.0-alpha.1). Sets chart version to the tag without v and appVersion to the tag; Chart.yaml is not checked.'
+        description: 'Tag to publish the chart for (e.g. 0.1.0-alpha.1). A leading v is removed. Chart.yaml is not checked on manual runs.'
         required: true
 
 env:
@@ -27,7 +27,7 @@ jobs:
       - name: Install Helm
         uses: azure/setup-helm@v4
 
-      - name: Determine release tag
+      - name: Determine chart version
         id: meta
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -40,23 +40,28 @@ jobs:
           else
             TAG="$INPUT_TAG"
           fi
-          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          # Published versions never carry a leading v, whichever trigger supplied them.
+          VERSION="${TAG#v}"
+          if [ -z "$VERSION" ]; then
+            echo "Could not derive a version from tag '$TAG'" >&2
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Verify chart version matches release tag
         if: github.event_name == 'release'
         env:
-          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
         run: |
           set -euo pipefail
           CHART_VERSION=$(helm show chart "$CHART_DIR" | sed -n 's/^version: *//p')
           APP_VERSION=$(helm show chart "$CHART_DIR" | sed -n 's/^appVersion: *//p' | tr -d '"')
-          EXPECTED_VERSION="${RELEASE_TAG#v}"
-          if [ "$CHART_VERSION" != "$EXPECTED_VERSION" ]; then
-            echo "Chart version ($CHART_VERSION) does not match release tag ($EXPECTED_VERSION). Update $CHART_DIR/Chart.yaml." >&2
+          if [ "$CHART_VERSION" != "$VERSION" ]; then
+            echo "Chart version ($CHART_VERSION) does not match release version ($VERSION). Update $CHART_DIR/Chart.yaml." >&2
             exit 1
           fi
-          if [ "$APP_VERSION" != "$RELEASE_TAG" ]; then
-            echo "Chart appVersion ($APP_VERSION) does not match release tag ($RELEASE_TAG). Update $CHART_DIR/Chart.yaml." >&2
+          if [ "$APP_VERSION" != "$VERSION" ]; then
+            echo "Chart appVersion ($APP_VERSION) does not match release version ($VERSION). Update $CHART_DIR/Chart.yaml." >&2
             exit 1
           fi
 
@@ -65,11 +70,11 @@ jobs:
 
       - name: Package chart
         env:
-          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
         run: |
           set -euo pipefail
           helm package "$CHART_DIR" --destination dist \
-            --version "${RELEASE_TAG#v}" --app-version "$RELEASE_TAG"
+            --version "$VERSION" --app-version "$VERSION"
 
       - name: Login to GHCR
         env:
@@ -86,14 +91,14 @@ jobs:
 
       - name: Summary
         env:
-          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          VERSION: ${{ steps.meta.outputs.version }}
         run: |
           {
             echo "## Chart Release Summary"
             echo ""
             echo "- **Chart:** \`${CHART_OCI_REPOSITORY#oci://}/rbg-planner\`"
-            echo "- **Version:** ${RELEASE_TAG#v}"
+            echo "- **Version:** $VERSION"
             echo '```'
-            echo "helm install rbg-planner ${CHART_OCI_REPOSITORY}/rbg-planner --version ${RELEASE_TAG#v} -n rbg-system --create-namespace"
+            echo "helm install rbg-planner ${CHART_OCI_REPOSITORY}/rbg-planner --version $VERSION -n rbg-system --create-namespace"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
