@@ -11,7 +11,7 @@ on:
 
 env:
   CHART_DIR: charts/rbg-planner
-  CHART_OCI_REPOSITORY: oci://ghcr.io/rolebasedgroup/charts
+  CHART_OCI_REPOSITORY: oci://ghcr.io/${{ github.repository_owner }}/charts
 
 permissions:
   contents: read
