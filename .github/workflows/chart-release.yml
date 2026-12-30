@@ -1,0 +1,93 @@
+name: Release Chart
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag the chart version must match (e.g. v0.1.0)'
+        required: true
+
+env:
+  CHART_DIR: charts/rbg-planner
+  CHART_OCI_REPOSITORY: oci://ghcr.io/rolebasedgroup/charts
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  release-chart:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Helm
+        uses: azure/setup-helm@v4
+
+      - name: Determine release tag
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "release" ]; then
+            TAG="$RELEASE_TAG"
+          else
+            TAG="$INPUT_TAG"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Verify chart version matches release tag
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          CHART_VERSION=$(helm show chart "$CHART_DIR" | sed -n 's/^version: *//p')
+          APP_VERSION=$(helm show chart "$CHART_DIR" | sed -n 's/^appVersion: *//p' | tr -d '"')
+          EXPECTED_VERSION="${RELEASE_TAG#v}"
+          if [ "$CHART_VERSION" != "$EXPECTED_VERSION" ]; then
+            echo "Chart version ($CHART_VERSION) does not match release tag ($EXPECTED_VERSION). Update $CHART_DIR/Chart.yaml." >&2
+            exit 1
+          fi
+          if [ "$APP_VERSION" != "$RELEASE_TAG" ]; then
+            echo "Chart appVersion ($APP_VERSION) does not match release tag ($RELEASE_TAG). Update $CHART_DIR/Chart.yaml." >&2
+            exit 1
+          fi
+
+      - name: Lint chart
+        run: make helm-lint
+
+      - name: Package chart
+        run: helm package "$CHART_DIR" --destination dist
+
+      - name: Login to GHCR
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: printf '%s' "$GHCR_TOKEN" | helm registry login ghcr.io -u "$GHCR_USER" --password-stdin
+
+      - name: Push chart to GHCR
+        run: helm push dist/*.tgz "$CHART_OCI_REPOSITORY"
+
+      - name: Logout from GHCR
+        if: always()
+        run: helm registry logout ghcr.io
+
+      - name: Summary
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          {
+            echo "## Chart Release Summary"
+            echo ""
+            echo "- **Chart:** \`${CHART_OCI_REPOSITORY#oci://}/rbg-planner\`"
+            echo "- **Version:** ${RELEASE_TAG#v}"
+            echo '```'
+            echo "helm install rbg-planner ${CHART_OCI_REPOSITORY}/rbg-planner --version ${RELEASE_TAG#v} -n rbg-system --create-namespace"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

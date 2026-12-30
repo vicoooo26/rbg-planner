@@ -108,8 +108,10 @@ endpoint in Step 5 instead:
 helm install rbg-planner ./charts/rbg-planner -n rbg-system --create-namespace \
   --set image.repository=<your-registry>/rbg-planner-operator \
   --set image.tag=<tag> \
-  --set planner.image=<your-registry>/rbg-planner:<tag> \
-  --set profiler.image=<your-registry>/rbg-profiler:<tag>
+  --set planner.repository=<your-registry>/rbg-planner \
+  --set planner.tag=<tag> \
+  --set profiler.repository=<your-registry>/rbg-profiler \
+  --set profiler.tag=<tag>
 ```
 
 ## Step 5: Create the AutoScaler
