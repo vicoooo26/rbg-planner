@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag the chart version must match (e.g. v0.1.0)'
+        description: 'Tag to publish the chart for (e.g. v0.1.0-alpha.1). Sets chart version to the tag without v and appVersion to the tag; Chart.yaml is not checked.'
         required: true
 
 env:
@@ -43,6 +43,7 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
 
       - name: Verify chart version matches release tag
+        if: github.event_name == 'release'
         env:
           RELEASE_TAG: ${{ steps.meta.outputs.tag }}
         run: |
@@ -63,7 +64,12 @@ jobs:
         run: make helm-lint
 
       - name: Package chart
-        run: helm package "$CHART_DIR" --destination dist
+        env:
+          RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          helm package "$CHART_DIR" --destination dist \
+            --version "${RELEASE_TAG#v}" --app-version "$RELEASE_TAG"
 
       - name: Login to GHCR
         env:
